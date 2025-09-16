@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>뉴스 모아보기 — 조선일보 · 한겨레 · 경향신문</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <header>
+      <h1>뉴스 모아보기</h1>
+      <p>조선일보 · 한겨레 · 경향신문 — 최신/인기</p>
+      <div class="actions">
+        <button id="refresh" title="새로고침">새로고침</button>
+      </div>
+    </header>
+    <main>
+      <section class="banner">
+        <div class="slider" id="banner-slider" aria-label="주요 뉴스 베너">
+          <div class="slider-track">
+            {% set count = 0 %}
+            {% for item in banner_popular_items %}
+              {% if item.get('image') and count < 8 %}
+                <a class="slide" href="{{ item['url'] }}" target="_blank" rel="noopener noreferrer">
+                  <img src="{{ item['image'] }}" alt="" loading="lazy" />
+                  <div class="caption">
+                    <span class="source">{{ item['source']['name'] }}</span>
+                    <span class="title">{{ item['title'] }}</span>
+                  </div>
+                </a>
+                {% set count = count + 1 %}
+              {% endif %}
+            {% endfor %}
+          </div>
+          <div class="slider-dots" aria-hidden="true"></div>
+          <div class="slider-nav" aria-hidden="true">
+            <button class="nav prev" type="button" title="이전">‹</button>
+            <button class="nav next" type="button" title="다음">›</button>
+          </div>
+        </div>
+      </section>
+      <section class="controls" aria-label="뉴스 필터 및 정렬">
+        <div class="tabs" role="tablist" aria-label="뉴스 목록 전환">
+          <button id="tab-latest" class="tab active" role="tab" aria-selected="true" aria-controls="panel-latest">최신</button>
+          <button id="tab-popular" class="tab" role="tab" aria-selected="false" aria-controls="panel-popular">인기</button>
+        </div>
+        <nav class="cats" aria-label="카테고리">
+          <a class="chip" data-cat="all" href="/?">전체</a>
+          <a class="chip" data-cat="politics" href="/?cat=politics">정치</a>
+          <a class="chip" data-cat="economy" href="/?cat=economy">경제</a>
+          <a class="chip" data-cat="sports" href="/?cat=sports">스포츠</a>
+          <a class="chip" data-cat="entertainment" href="/?cat=entertainment">연예</a>
+        </nav>
+      </section>
+      {% if (latest_items|length == 0) and (popular_items|length == 0) and (issues|length > 0) %}
+      <section class="source">
+        <h2>안내</h2>
+        <p class="error">뉴스를 불러오지 못했습니다. 네트워크 연결 또는 사이트 접근 제한을 확인하세요.</p>
+        <ul>
+          {% for issue in issues %}
+            <li>
+              <strong><a href="{{ issue['source']['base_url'] }}" target="_blank" rel="noopener noreferrer">{{ issue['source']['name'] }}</a>:</strong>
+              {{ issue['errors']|join('; ') }}
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+      <section class="lists">
+        <div id="panel-latest" class="panel" role="tabpanel" aria-labelledby="tab-latest">
+          <ul class="news-list" id="list-latest">
+            {% if latest_items and latest_items|length > 0 %}
+              {% for item in latest_items %}
+                <li class="news-item{% if item.get('image') %} has-image{% else %} no-image{% endif %}">
+                  {% if item.get('image') %}
+                    <a href="{{ item['url'] }}" class="cover" target="_blank" rel="noopener noreferrer" aria-label="기사 이미지">
+                      <img src="{{ item['image'] }}" alt="" loading="lazy" />
+                    </a>
+                  {% endif %}
+                  <div class="body">
+                    <a class="title" href="{{ item['url'] }}" target="_blank" rel="noopener noreferrer">{{ item['title'] }}</a>
+                    <div class="meta">
+                      {% if item['published'] %}<span class="time">{{ item['published'] }}</span> · {% endif %}
+                      <a class="source" href="{{ item['source']['base_url'] }}" target="_blank" rel="noopener noreferrer">{{ item['source']['name'] }}</a>
+                    </div>
+                  </div>
+                </li>
+              {% endfor %}
+            {% else %}
+              <li class="error">표시할 최신 기사가 없습니다.</li>
+            {% endif %}
+          </ul>
+          <div class="pager">
+            <button id="more-latest" class="more" hidden>더보기</button>
+          </div>
+        </div>
+        <div id="panel-popular" class="panel hidden" role="tabpanel" aria-labelledby="tab-popular">
+          <ul class="news-list" id="list-popular">
+            {% if popular_items and popular_items|length > 0 %}
+              {% for item in popular_items %}
+                <li class="news-item{% if item.get('image') %} has-image{% else %} no-image{% endif %}">
+                  {% if item.get('image') %}
+                    <a href="{{ item['url'] }}" class="cover" target="_blank" rel="noopener noreferrer" aria-label="기사 이미지">
+                      <img src="{{ item['image'] }}" alt="" loading="lazy" />
+                    </a>
+                  {% endif %}
+                  <div class="body">
+                    <a class="title" href="{{ item['url'] }}" target="_blank" rel="noopener noreferrer">{{ item['title'] }}</a>
+                    <div class="meta">
+                      <a class="source" href="{{ item['source']['base_url'] }}" target="_blank" rel="noopener noreferrer">{{ item['source']['name'] }}</a>
+                    </div>
+                  </div>
+                </li>
+              {% endfor %}
+            {% else %}
+              <li class="error">표시할 인기 기사가 없습니다.</li>
+            {% endif %}
+          </ul>
+          <div class="pager">
+            <button id="more-popular" class="more" hidden>더보기</button>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script>
+      const $ = (sel) => document.querySelector(sel);
+      const tabLatest = $('#tab-latest');
+      const tabPopular = $('#tab-popular');
+      const panelLatest = $('#panel-latest');
+      const panelPopular = $('#panel-popular');
+      const listLatest = $('#list-latest');
+      const listPopular = $('#list-popular');
+      const moreLatest = $('#more-latest');
+      const morePopular = $('#more-popular');
+      const PAGE_SIZE = 20;
+
+      function applyPagination(listEl, moreBtn, shown) {
+        const items = Array.from(listEl.querySelectorAll('.news-item'));
+        let anyHidden = false;
+        items.forEach((li, i) => {
+          const hide = i >= shown;
+          li.style.display = hide ? 'none' : '';
+          if (hide) anyHidden = true;
+        });
+        moreBtn.hidden = !anyHidden;
+      }
+
+      let shownLatest = PAGE_SIZE;
+      let shownPopular = PAGE_SIZE;
+
+      function setActive(tab) {
+        const latest = tab === 'latest';
+        tabLatest.classList.toggle('active', latest);
+        tabPopular.classList.toggle('active', !latest);
+        tabLatest.setAttribute('aria-selected', String(latest));
+        tabPopular.setAttribute('aria-selected', String(!latest));
+        panelLatest.classList.toggle('hidden', !latest);
+        panelPopular.classList.toggle('hidden', latest);
+        try { localStorage.setItem('news_tab', tab); } catch (_) {}
+        // 각 탭 전환 시 페이지네이션 적용
+        applyPagination(listLatest, moreLatest, shownLatest);
+        applyPagination(listPopular, morePopular, shownPopular);
+      }
+
+      tabLatest.addEventListener('click', () => setActive('latest'));
+      tabPopular.addEventListener('click', () => setActive('popular'));
+      document.getElementById('refresh').addEventListener('click', () => window.location.reload());
+
+      moreLatest.addEventListener('click', () => {
+        shownLatest += PAGE_SIZE;
+        applyPagination(listLatest, moreLatest, shownLatest);
+      });
+      morePopular.addEventListener('click', () => {
+        shownPopular += PAGE_SIZE;
+        applyPagination(listPopular, morePopular, shownPopular);
+      });
+
+      // Restore last selected tab
+      let initial = 'latest';
+      try {
+        const saved = localStorage.getItem('news_tab');
+        if (saved === 'popular') initial = 'popular';
+      } catch (_) {}
+      // 초기 페이지네이션 세팅 후 탭 설정
+      applyPagination(listLatest, moreLatest, shownLatest);
+      applyPagination(listPopular, morePopular, shownPopular);
+      setActive(initial);
+
+      // Banner slider (auto-play)
+      (function initBanner(){
+        const slider = document.getElementById('banner-slider');
+        if (!slider) return;
+        const track = slider.querySelector('.slider-track');
+        const slides = Array.from(track ? track.children : []);
+        if (!track || slides.length === 0) {
+          const banner = slider.closest('.banner');
+          if (banner) banner.style.display = 'none';
+          return;
+        }
+        // Build dots
+        const dotsWrap = slider.querySelector('.slider-dots');
+        const dots = [];
+        slides.forEach((_, i) => {
+          const d = document.createElement('button');
+          d.className = 'dot';
+          d.type = 'button';
+          d.addEventListener('click', () => go(i));
+          dotsWrap.appendChild(d);
+          dots.push(d);
+        });
+        const btnPrev = slider.querySelector('.slider-nav .prev');
+        const btnNext = slider.querySelector('.slider-nav .next');
+        if (btnPrev) btnPrev.addEventListener('click', () => go(idx - 1));
+        if (btnNext) btnNext.addEventListener('click', () => go(idx + 1));
+        let idx = 0;
+        let paused = false;
+        function update(){
+          track.style.transform = `translateX(-${idx * 100}%)`;
+          dots.forEach((d, i) => d.classList.toggle('active', i === idx));
+          slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+        }
+        function go(i){
+          const n = slides.length;
+          idx = ((i % n) + n) % n;
+          update();
+        }
+        let timer = null;
+        function play(){
+          stop();
+          timer = setInterval(() => { if (!paused && slides.length > 1) go(idx + 1); }, 2500);
+        }
+        function stop(){ if (timer) { clearInterval(timer); timer = null; } }
+        slider.addEventListener('mouseenter', () => { paused = true; });
+        slider.addEventListener('mouseleave', () => { paused = false; });
+        slider.addEventListener('focusin', () => { paused = true; });
+        slider.addEventListener('focusout', () => { paused = false; });
+        // Start
+        update();
+        play();
+        // Expose for debugging
+        slider.__go = go;
+      })();
+
+      // Category active chip
+      (function setActiveCategory(){
+        const selected = {{ (selected_cat or 'all') | tojson }};
+        document.querySelectorAll('.controls .chip').forEach(a => {
+          a.classList.toggle('active', a.getAttribute('data-cat') === selected);
+        });
+      })();
+    </script>
+  </body>
+  </html>

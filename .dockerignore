@@ -1,0 +1,17 @@
+__pycache__/
+.pytest_cache/
+.venv/
+.git/
+*.pyc
+*.pyo
+*.pyd
+server.log
+server.err
+server.out
+server.pid
+*.sqlite3
+*.db
+*.log
+node_modules/
+dist/
+build/

@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>뉴스 모아보기 — 정적 HTML</title>
+    <link rel="stylesheet" href="../static/styles.css" />
+    <style>
+      /* 정적 페이지 안내 배지 */
+      .note { font-size: 12px; color: #556; background: #f0f4ff; border: 1px solid #d6deea; padding: 2px 8px; border-radius: 999px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>뉴스 모아보기</h1>
+      <p>정적 HTML · 최신/인기</p>
+      <div class="actions">
+        <span class="note">news.json 기반 정적 렌더링</span>
+      </div>
+    </header>
+    <main>
+      <section class="banner">
+        <div class="slider" id="banner-slider" aria-label="주요 뉴스 베너">
+          <div class="slider-track"></div>
+          <div class="slider-dots" aria-hidden="true"></div>
+          <div class="slider-nav" aria-hidden="true">
+            <button class="nav prev" type="button" title="이전">‹</button>
+            <button class="nav next" type="button" title="다음">›</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="controls" aria-label="뉴스 필터 및 정렬">
+        <div class="tabs" role="tablist" aria-label="뉴스 목록 전환">
+          <button id="tab-latest" class="tab active" role="tab" aria-selected="true" aria-controls="panel-latest">최신</button>
+          <button id="tab-popular" class="tab" role="tab" aria-selected="false" aria-controls="panel-popular">인기</button>
+        </div>
+        <nav class="cats" aria-label="카테고리">
+          <a class="chip" data-cat="all" href="#">전체</a>
+          <a class="chip" data-cat="politics" href="#">정치</a>
+          <a class="chip" data-cat="economy" href="#">경제</a>
+          <a class="chip" data-cat="sports" href="#">스포츠</a>
+          <a class="chip" data-cat="entertainment" href="#">연예</a>
+        </nav>
+      </section>
+
+      <section class="lists">
+        <div id="panel-latest" class="panel" role="tabpanel" aria-labelledby="tab-latest">
+          <ul class="news-list" id="list-latest"></ul>
+          <div class="pager">
+            <button id="more-latest" class="more" hidden>더보기</button>
+          </div>
+        </div>
+        <div id="panel-popular" class="panel hidden" role="tabpanel" aria-labelledby="tab-popular">
+          <ul class="news-list" id="list-popular"></ul>
+          <div class="pager">
+            <button id="more-popular" class="more" hidden>더보기</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const $ = (sel) => document.querySelector(sel);
+      const tabLatest = $('#tab-latest');
+      const tabPopular = $('#tab-popular');
+      const panelLatest = $('#panel-latest');
+      const panelPopular = $('#panel-popular');
+      const listLatest = $('#list-latest');
+      const listPopular = $('#list-popular');
+      const moreLatest = $('#more-latest');
+      const morePopular = $('#more-popular');
+      const chips = Array.from(document.querySelectorAll('.controls .chip'));
+
+      const PAGE_SIZE = 20;
+      let shownLatest = PAGE_SIZE;
+      let shownPopular = PAGE_SIZE;
+      let selectedCat = 'all';
+
+      // 데이터 로드 및 가공
+      let latestItemsAll = [];
+      let popularItemsAll = [];
+
+      function categorizeByUrl(url) {
+        if (!url) return 'other';
+        const u = url.toLowerCase();
+        const tests = [
+          ['politics', ['politic', '/pol/', '/politics/', '/politics', '/politics-', '/politics_']],
+          ['economy', ['economy', 'business', 'money', 'finance', '/eco', '/econom', '/biz']],
+          ['sports', ['sport', '/sports']],
+          ['entertainment', ['entertain', 'culture', '/ent/', '/entertain', '/culture']],
+        ];
+        for (const [cat, keys] of tests) {
+          if (keys.some(k => u.includes(k))) return cat;
+        }
+        return 'other';
+      }
+
+      function normalize(items, source) {
+        return (items || []).map(it => ({
+          title: it.title || it['title'],
+          url: it.url || it['url'],
+          summary: it.summary || it['summary'] || '',
+          published: it.published || it['published'] || '',
+          image: it.image || it['image'] || null,
+          source: source || it.source || {},
+        })).map(it => ({ ...it, category: categorizeByUrl(it.url) }));
+      }
+
+      function renderList(targetEl, items) {
+        targetEl.innerHTML = '';
+        if (!items || items.length === 0) {
+          const li = document.createElement('li');
+          li.className = 'error';
+          li.textContent = '표시할 기사가 없습니다.';
+          targetEl.appendChild(li);
+          return;
+        }
+        for (const item of items) {
+          const li = document.createElement('li');
+          li.className = 'news-item ' + (item.image ? 'has-image' : 'no-image');
+          if (item.image) {
+            const a = document.createElement('a');
+            a.className = 'cover';
+            a.href = item.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+            const img = document.createElement('img');
+            img.loading = 'lazy';
+            img.src = item.image;
+            a.appendChild(img);
+            li.appendChild(a);
+          }
+          const body = document.createElement('div');
+          body.className = 'body';
+          const aTitle = document.createElement('a');
+          aTitle.className = 'title';
+          aTitle.href = item.url; aTitle.target = '_blank'; aTitle.rel = 'noopener noreferrer';
+          aTitle.textContent = item.title;
+          body.appendChild(aTitle);
+          const meta = document.createElement('div');
+          meta.className = 'meta';
+          const sourceA = document.createElement('a');
+          sourceA.className = 'source';
+          sourceA.href = item.source?.base_url || '#';
+          sourceA.target = '_blank'; sourceA.rel = 'noopener noreferrer';
+          sourceA.textContent = item.source?.name || '뉴스';
+          if (item.published) {
+            const time = document.createElement('span');
+            time.className = 'time';
+            time.textContent = item.published + ' · ';
+            meta.appendChild(time);
+          }
+          meta.appendChild(sourceA);
+          body.appendChild(meta);
+          li.appendChild(body);
+          targetEl.appendChild(li);
+        }
+      }
+
+      function applyPagination(listEl, moreBtn, shown) {
+        const items = Array.from(listEl.querySelectorAll('.news-item'));
+        let anyHidden = false;
+        items.forEach((li, i) => {
+          const hide = i >= shown;
+          li.style.display = hide ? 'none' : '';
+          if (hide) anyHidden = true;
+        });
+        moreBtn.hidden = !anyHidden;
+      }
+
+      function filterByCategory(items) {
+        if (selectedCat === 'all') return items;
+        return items.filter(it => it.category === selectedCat);
+      }
+
+      function updateLists() {
+        const latest = filterByCategory(latestItemsAll);
+        const popular = filterByCategory(popularItemsAll);
+        renderList(listLatest, latest);
+        renderList(listPopular, popular);
+        shownLatest = PAGE_SIZE; shownPopular = PAGE_SIZE;
+        applyPagination(listLatest, moreLatest, shownLatest);
+        applyPagination(listPopular, morePopular, shownPopular);
+      }
+
+      function setActiveTab(tab) {
+        const latest = tab === 'latest';
+        tabLatest.classList.toggle('active', latest);
+        tabPopular.classList.toggle('active', !latest);
+        tabLatest.setAttribute('aria-selected', String(latest));
+        tabPopular.setAttribute('aria-selected', String(!latest));
+        panelLatest.classList.toggle('hidden', !latest);
+        panelPopular.classList.toggle('hidden', latest);
+        try { localStorage.setItem('news_tab', tab); } catch (_) {}
+      }
+
+      tabLatest.addEventListener('click', () => setActiveTab('latest'));
+      tabPopular.addEventListener('click', () => setActiveTab('popular'));
+      moreLatest.addEventListener('click', () => { shownLatest += PAGE_SIZE; applyPagination(listLatest, moreLatest, shownLatest); });
+      morePopular.addEventListener('click', () => { shownPopular += PAGE_SIZE; applyPagination(listPopular, morePopular, shownPopular); });
+      chips.forEach(c => c.addEventListener('click', (e) => {
+        e.preventDefault();
+        selectedCat = c.getAttribute('data-cat') || 'all';
+        chips.forEach(x => x.classList.toggle('active', x === c));
+        updateLists();
+        buildBanner();
+      }));
+
+      // 배너
+      function buildBanner() {
+        const slider = document.getElementById('banner-slider');
+        const track = slider.querySelector('.slider-track');
+        const dotsWrap = slider.querySelector('.slider-dots');
+        track.innerHTML = ''; dotsWrap.innerHTML = '';
+        const src = filterByCategory(popularItemsAll).filter(it => it.image);
+        const slides = src.slice(0, 8);
+        for (const item of slides) {
+          const a = document.createElement('a');
+          a.className = 'slide'; a.href = item.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+          const img = document.createElement('img'); img.loading = 'lazy'; img.src = item.image; a.appendChild(img);
+          const cap = document.createElement('div'); cap.className = 'caption';
+          const s = document.createElement('span'); s.className = 'source'; s.textContent = item.source?.name || '';
+          const t = document.createElement('span'); t.className = 'title'; t.textContent = item.title;
+          cap.appendChild(s); cap.appendChild(t); a.appendChild(cap);
+          track.appendChild(a);
+        }
+        initSlider();
+      }
+
+      function initSlider() {
+        const slider = document.getElementById('banner-slider');
+        const track = slider.querySelector('.slider-track');
+        const slides = Array.from(track.children);
+        const dotsWrap = slider.querySelector('.slider-dots');
+        const btnPrev = slider.querySelector('.slider-nav .prev');
+        const btnNext = slider.querySelector('.slider-nav .next');
+        dotsWrap.innerHTML = '';
+        const dots = slides.map((_, i) => {
+          const d = document.createElement('button'); d.className = 'dot'; d.type = 'button'; d.addEventListener('click', () => go(i)); dotsWrap.appendChild(d); return d; });
+        let idx = 0, paused = false, timer = null;
+        function update(){
+          track.style.transform = `translateX(-${idx * 100}%)`;
+          dots.forEach((d, i) => d.classList.toggle('active', i === idx));
+          slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+        }
+        function go(i){ const n = slides.length; if (n === 0) return; idx = ((i % n) + n) % n; update(); }
+        function play(){ stop(); timer = setInterval(() => { if (!paused && slides.length > 1) go(idx + 1); }, 2500); }
+        function stop(){ if (timer) { clearInterval(timer); timer = null; } }
+        if (btnPrev) btnPrev.onclick = () => go(idx - 1);
+        if (btnNext) btnNext.onclick = () => go(idx + 1);
+        slider.addEventListener('mouseenter', () => { paused = true; });
+        slider.addEventListener('mouseleave', () => { paused = false; });
+        slider.addEventListener('focusin', () => { paused = true; });
+        slider.addEventListener('focusout', () => { paused = false; });
+        update(); play(); slider.__go = go;
+      }
+
+      // Load data from news.json
+      (async function init(){
+        // Restore tab
+        let initial = 'latest';
+        try { const saved = localStorage.getItem('news_tab'); if (saved === 'popular') initial = 'popular'; } catch(_){}
+        setActiveTab(initial);
+        // Fetch
+        try {
+          const res = await fetch('../news.json');
+          const bundles = await res.json();
+          const latest = [];
+          const popular = [];
+          for (const b of bundles) {
+            const src = b.source || b['source'] || {};
+            const l = normalize((b.latest && b.latest.items) || (b['latest'] && b['latest']['items']) || [], src);
+            const p = normalize((b.popular && b.popular.items) || (b['popular'] && b['popular']['items']) || [], src);
+            latest.push(...l); popular.push(...p);
+          }
+          latestItemsAll = latest; popularItemsAll = popular;
+          // Set active category
+          chips.forEach(a => a.classList.toggle('active', a.getAttribute('data-cat') === selectedCat));
+          updateLists();
+          buildBanner();
+        } catch (e) {
+          listLatest.innerHTML = '<li class="error">데이터를 불러오지 못했습니다.</li>';
+          listPopular.innerHTML = '<li class="error">데이터를 불러오지 못했습니다.</li>';
+        }
+      })();
+    </script>
+  </body>
+  </html>
+
